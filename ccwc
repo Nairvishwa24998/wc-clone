@@ -1,0 +1,164 @@
+#!/usr/bin/env python3
+import argparse
+import sys
+from argparse import FileType
+
+parser = argparse.ArgumentParser(description="byte-counter - A simple command-line tool to count the number of bytes in a file or sum numbers provided as arguments.")
+
+parser.add_argument(
+    "-c",
+    help="To count total number of bytes in a file.",
+    action = "store_true"
+)
+
+parser.add_argument("-l", help = "To count number of lines in file", action = "store_true")
+
+parser.add_argument("-w", help = "To count the number of words in a file.", action = "store_true")
+
+parser.add_argument("-m", help = "To count number of characters in a file.", action = "store_true")
+
+parser.add_argument("filename", help = "The file to count bytes in.", nargs='?', type = FileType('rb'), default=sys.stdin.buffer)
+
+args = parser.parse_args()
+
+def count_bytes(provided_filename):
+    provided_filename.seek(0)
+    count = 0
+    while True:
+        chunk = provided_filename.read(1024)
+        if not chunk:
+            break
+        count += len(chunk)
+    return count
+
+
+def count_lines(provided_filename):
+    provided_filename.seek(0)
+    line_count = 0
+    while True:
+        chunk = provided_filename.read(1024)
+        if not chunk:
+            break
+        line_count += chunk.count(b'\n')
+    return line_count
+
+def count_words(provided_filename):
+    provided_filename.seek(0)
+    word_count = 0
+    chunk_size = 1024
+    word_ongoing = False
+    # this is to convert each of these to their integer value for valid comparison
+    separators = [b[0] for b in [b' ', b'\n', b'\t', b'\r']]
+    while True:
+        chunk = provided_filename.read(chunk_size)
+        if not chunk:
+            break
+        for int_byte in chunk:
+            # If we are in middle of a word and we hit a separator, we end the word
+            if word_ongoing and int_byte in separators:
+                word_ongoing = False
+            else:
+                # we are not in middle of a word and we a hit a non separator so we commence a new word
+                if not word_ongoing and int_byte not in separators:
+                    word_count += 1
+                    word_ongoing = True
+            #     Remaining cases are where we are in middle of word and we hit non separator
+            #  or we are not in middle of a word and we hit separator, in both cases we do nothing and just continue to next byte
+    return word_count
+
+
+def count_chars(provided_filename):
+    provided_filename.seek(0)
+    char_count = 0
+    chunk_size = 1024
+    word_b_count = 0
+    ongoing_array = [False, False, False, False]
+    while True:
+        chunk = provided_filename.read(chunk_size)
+        if not chunk:
+            break
+        for int_byte in chunk:
+            byte = format(int_byte, '08b')
+            # 1-byte character
+            # we don't need to change word_ongoing coz single byte chars
+            if byte[0] == '0':
+                char_count += 1
+            # 2-byte character
+            elif byte[0:3] == '110':
+                ongoing_array[1] = True
+                char_count += 1
+                word_b_count = 1
+            elif byte[0:4] == '1110':  # 3-byte character
+                ongoing_array[2] = True
+                char_count += 1
+                word_b_count = 1
+            elif byte[0:5] == '11110':  # 4-byte character
+                ongoing_array[3] = True
+                char_count += 1
+                word_b_count = 1
+            # Basically a continuation byte of a multibyte character
+            else:
+                word_b_count += 1
+                if word_b_count == 2:
+                    # 2 byte word, we have hit the last byte of such a word
+                    # so we end word and increment counter
+                    if ongoing_array[1]:
+                        ongoing_array[1] = False
+                        word_b_count = 0
+                elif word_b_count == 3:
+                    # 3 byte word, we have hit the last byte of such a word
+                    # so we end word and increment counter
+                    if ongoing_array[2]:
+                        ongoing_array[2] = False
+                        word_b_count = 0
+                elif word_b_count == 4:
+                    # 4 byte word, we have hit the last byte of such a word
+                    # so we end word and increment counter
+                    if ongoing_array[3]:
+                        ongoing_array[3] = False
+                        word_b_count = 0
+    return char_count
+
+
+if any([args.c, args.l, args.w, args.m]):
+    if args.c:
+        count = count_bytes(args.filename)
+        print(f"Total number of bytes in the file: {count}")
+
+    if args.l:
+        line_count = count_lines(args.filename)
+        print(f"Total number of lines in the file: {line_count}")
+
+    if args.w:
+        word_count = count_words(args.filename)
+        print(f"Total number of words in the file: {word_count}")
+
+    if args.m:
+        char_count = count_chars(args.filename)
+        print(f"Total number of characters in the file: {char_count}")
+
+# this will only hit filename is one of the arguments
+elif len(sys.argv) == 2:
+    provided_filename = args.filename
+    byte_count = count_bytes(provided_filename)
+    line_count = count_lines(provided_filename)
+    word_count = count_words(provided_filename)
+    print(f"{line_count} {word_count} {byte_count} {provided_filename.name}")
+
+
+
+
+
+
+
+
+
+
+
+
+            
+
+
+
+
+
